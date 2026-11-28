@@ -1,33 +1,17 @@
-# Competition quality upgrade
+# AETHER focused competition upgrade
 
-## Implemented in this source package
-
-- Consolidated city and current-location environmental collection into one shared coordinate pipeline.
-- Made weather enrichment optional: an upstream weather failure no longer blocks a valid air-quality report.
-- Added explicit `data_quality` metadata so clients can distinguish missing weather from missing air-quality data.
-- Added bounded coordinate-report caching and request coalescing for current-location lookups, matching city-report protection.
-- Added stale-cache fallback for temporary current-location provider failures.
-- Hardened deterministic fallback reporting for missing AQI, pollutant, and weather values.
-- Added bounded per-process API request throttling, tightened city query validation, and retained coordinate bounds validation.
-- Improved keyboard access for quick-city controls, visible focus indicators, and unavailable-weather messaging.
-- Added regression coverage for rate limits, missing values, invalid input, health endpoint, and concurrency.
+- Added AETHER Daily Shield: AQI-aware daily routine, household sensitivity wording, practical indoor-air actions, and an illustrative commute CO2 comparison.
+- Added evidence/limitations text so users can distinguish modelled AQI guidance from official station readings and avoid treating estimates as measurements.
+- Made weather an optional enrichment source. Weather 429/network/shape failures now return explicit unavailable values or bounded stale weather instead of failing the AQI report.
+- Added a bounded coordinate-keyed weather cache (30-minute fresh window, up to 6-hour stale fallback).
+- Added shared weather-fetch handling for city and current-location collection.
+- Added coordinate report caching and same-coordinate request coalescing for `/api/location`.
+- Hardened rule-based fallback for missing AQI and weather values.
+- Added standard-library regression tests for weather 429 handling, weather caching, and missing-data fallback behavior.
 
 ## Verification
+- `python -m py_compile main.py tests/*.py`
+- `python -m unittest discover -s tests -v`
+- `node --check` on the embedded frontend JavaScript
 
-Run from this directory:
-
-```bash
-python -m unittest discover -s tests -v
-node --check /tmp/aether-inline.js
-node netlify/build.mjs
-```
-
-The in-memory rate limiter is a best-effort single-process control, not a substitute for a distributed gateway/WAF. The test suite uses mocked upstream responses; it does not require API keys or consume Open-Meteo quota.
-
-## Deployment notes
-
-- Keep `GEMINI_API_KEY` only in Render environment variables; never put it in frontend code or commit it.
-- Set Netlify `API_BASE_URL` to the Render service base URL.
-- Deploy the backend and frontend together so the Netlify proxy and API response schema stay in sync.
-- The Netlify proxy is same-origin for browser requests; no permissive wildcard CORS policy is needed.
-- This package does not change the live Netlify or Render deployments. Deploy only after reviewing the diff and running the tests in CI.
+The frontend and backend changes are intended for a separate verification branch. Do not merge to `main` until deployed smoke tests pass.

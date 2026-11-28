@@ -26,21 +26,18 @@ the Render service base URL, without a trailing path, then deploy.
 ## Data
 Open-Meteo Air Quality (CAMS model) + Open-Meteo Forecast. Values are modelled, not ground-station readings.
 
+## AETHER Daily Shield (focused competition features)
+After a city or current-location report loads, the interface provides:
+- A pollution-aware daily routine with household profile wording for general, sensitive-adult, and child/older-adult households.
+- Indoor exposure-reduction actions that adapt to the current modelled AQI band.
+- A commute emissions comparison using clearly labelled illustrative direct-CO2 factors. It is an estimate, not a measured emissions inventory.
+- An evidence panel explaining which AQI input informed the guidance and warning when weather data is unavailable.
 
-## Quality upgrade notes
+The planner runs in the browser using the returned report data; it does not send household profile choices to the server or claim to diagnose health conditions.
 
-See [PATCH_NOTES.md](PATCH_NOTES.md) for the shared collector, optional weather enrichment, cache protection, validation, accessibility improvements, test coverage, and deployment checklist.
+## Tests
+Run the standard-library test suite (no pytest dependency required):
 
-## Verify before deployment
+    python -m unittest discover -s tests -v
 
-Run the regression suite from the project directory:
-
-```bash
-python -m unittest discover -s tests -v
-node netlify/build.mjs
-```
-
-Keep `GEMINI_API_KEY` in Render environment settings only. Configure Netlify's `API_BASE_URL`
-to the Render service URL. The browser calls the same-origin Netlify proxy; do not enable
-wildcard CORS for arbitrary origins. The API includes per-process request throttling and
-concurrency bounds; use a managed gateway/WAF if you need distributed rate limits.
+The resilience tests cover weather-provider 429 handling, weather caching, and fallback reports with missing AQI/weather values.
