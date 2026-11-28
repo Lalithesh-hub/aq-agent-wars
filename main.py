@@ -4,7 +4,7 @@ Flow: city -> geocode -> live air quality + weather (Open-Meteo)
       -> Gemini analysis (if GEMINI_API_KEY is set)
       -> rule-based fallback report if Gemini is missing or fails.
 """
-import asyncio, json, os, time
+import asyncio, json, logging, os, time
 from collections import OrderedDict
 from dataclasses import dataclass
 import httpx
@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 
 app = FastAPI(title="Agent Wars - Air Quality Assistant", docs_url=None, redoc_url=None)
+LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 GEO = "https://geocoding-api.open-meteo.com/v1/search"
@@ -310,6 +311,7 @@ async def report(city: str = Query(..., min_length=2, max_length=80)):
             except HTTPException:
                 raise
             except (httpx.HTTPError, KeyError, ValueError):
+                LOGGER.exception("Live air quality data request failed")
                 raise HTTPException(502, "The air quality data service did not respond. Try again in a minute.")
             try:
                 rep, mode = await llm_report(data), "ai-debate"
