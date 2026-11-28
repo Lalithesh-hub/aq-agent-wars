@@ -42,6 +42,10 @@ CITY_REQUEST_LOCKS_GUARD = asyncio.Lock()
 
 
 STALE_TTL = 6 * 60 * 60  # retain reports for temporary upstream outages
+WEATHER_TTL = 30 * 60
+WEATHER_STALE_TTL = 6 * 60 * 60
+WEATHER_CACHE_MAX_ENTRIES = 512
+WEATHER_CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 
 
 def get_cached_report(key: str, allow_stale: bool = False):
@@ -140,6 +144,61 @@ async def get_json(c, url, params):
     raise httpx.HTTPError("Upstream request failed after retries")
 
 
+async def fetch_weather(c: httpx.AsyncClient, lat: float, lon: float, observation_time: str) -> dict:
+    """Return optional weather context, preferring fresh then bounded stale cache."""
+    key = f"{lat:.2f}:{lon:.2f}"
+    cached = WEATHER_CACHE.get(key)
+    age = time.time() - cached[0] if cached else None
+    if cached and age is not None and age < WEATHER_TTL:
+        WEATHER_CACHE.move_to_end(key)
+        return cached[1]
+
+    params = {
+        "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
+        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
+        "hourly": "precipitation_probability,wind_speed_10m",
+    }
+    try:
+        wx = await get_json(c, WX, params)
+        current = wx.get("current", {})
+        hourly = wx.get("hourly", {})
+        times = hourly.get("time", [])
+        index = next((i for i, value in enumerate(times) if value >= observation_time), 0)
+        rain = [v for v in hourly.get("precipitation_probability", [])[index:index + 24] if v is not None]
+        wind = [v for v in hourly.get("wind_speed_10m", [])[index:index + 24] if v is not None]
+        result = {
+            "weather_now": {
+                "temp_c": current.get("temperature_2m"),
+                "humidity_pct": current.get("relative_humidity_2m"),
+                "rain_mm": current.get("precipitation"),
+                "wind_kmh": current.get("wind_speed_10m"),
+                "wind_dir_deg": current.get("wind_direction_10m"),
+            },
+            "weather_24h": {
+                "max_rain_chance_pct": max(rain) if rain else None,
+                "avg_wind_kmh": round(sum(wind) / len(wind), 1) if wind else None,
+            },
+            "weather_status": "live",
+        }
+        WEATHER_CACHE[key] = (time.time(), result)
+        WEATHER_CACHE.move_to_end(key)
+        while len(WEATHER_CACHE) > WEATHER_CACHE_MAX_ENTRIES:
+            WEATHER_CACHE.popitem(last=False)
+        return result
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        LOGGER.warning("Weather provider unavailable for coordinates %.2f, %.2f", lat, lon)
+        if cached and age is not None and age < WEATHER_STALE_TTL:
+            stale = dict(cached[1])
+            stale["weather_status"] = "stale"
+            return stale
+        return {
+            "weather_now": {"temp_c": None, "humidity_pct": None, "rain_mm": None,
+                            "wind_kmh": None, "wind_dir_deg": None},
+            "weather_24h": {"max_rain_chance_pct": None, "avg_wind_kmh": None},
+            "weather_status": "unavailable",
+        }
+
+
 async def collect(city: str) -> dict:
     """Fetch and normalise all measured/modelled inputs for the agents."""
     async with DATA_FETCHES:
@@ -152,9 +211,7 @@ async def collect(city: str) -> dict:
             aq = await get_json(c, AQ, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
                                         "current": "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
                                         "hourly": "us_aqi"})
-            wx = await get_json(c, WX, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
-                                        "hourly": "precipitation_probability,wind_speed_10m"})
+            weather = await fetch_weather(c, lat, lon, aq["current"]["time"])
     cur, now = aq["current"], aq["current"]["time"]
     h = aq["hourly"]
     idx = next((i for i, t in enumerate(h["time"]) if t >= now), 0)
@@ -165,21 +222,13 @@ async def collect(city: str) -> dict:
         outlook = {"hours_covered": len(nxt), "aqi_min": min(nxt), "aqi_max": max(nxt),
                    "aqi_start": nxt[0], "aqi_end": nxt[-1],
                    "trend": "worsening" if d > 10 else "improving" if d < -10 else "steady"}
-    wh = wx["hourly"]
-    wi = next((i for i, t in enumerate(wh["time"]) if t >= now), 0)
-    rain = [v for v in wh["precipitation_probability"][wi:wi + 24] if v is not None]
-    wind = [v for v in wh["wind_speed_10m"][wi:wi + 24] if v is not None]
     return {
         "location": ", ".join(x for x in [p["name"], p.get("admin1"), p.get("country")] if x),
         "coordinates": [lat, lon], "observation_time_local": now, "timezone": aq["timezone"],
         "source": "Open-Meteo Air Quality API (CAMS atmospheric model: modelled, not a ground-station reading)",
         "current": {k: cur.get(k) for k in ["us_aqi", *NAMES]},
         "units": "ug/m3 for pollutants; US AQI scale",
-        "weather_now": {"temp_c": wx["current"]["temperature_2m"], "humidity_pct": wx["current"]["relative_humidity_2m"],
-                        "rain_mm": wx["current"]["precipitation"], "wind_kmh": wx["current"]["wind_speed_10m"],
-                        "wind_dir_deg": wx["current"]["wind_direction_10m"]},
-        "weather_24h": {"max_rain_chance_pct": max(rain) if rain else None,
-                        "avg_wind_kmh": round(sum(wind) / len(wind), 1) if wind else None},
+        **weather,
         "outlook_24h": outlook,
     }
 
@@ -190,9 +239,7 @@ async def collect_coordinates(lat: float, lon: float) -> dict:
             aq = await get_json(c, AQ, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
                                         "current": "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
                                         "hourly": "us_aqi"})
-            wx = await get_json(c, WX, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
-                                        "hourly": "precipitation_probability,wind_speed_10m"})
+            weather = await fetch_weather(c, lat, lon, aq["current"]["time"])
     cur, now = aq["current"], aq["current"]["time"]
     h = aq["hourly"]
     idx = next((i for i, t in enumerate(h["time"]) if t >= now), 0)
@@ -203,21 +250,13 @@ async def collect_coordinates(lat: float, lon: float) -> dict:
         outlook = {"hours_covered": len(nxt), "aqi_min": min(nxt), "aqi_max": max(nxt),
                    "aqi_start": nxt[0], "aqi_end": nxt[-1],
                    "trend": "worsening" if d > 10 else "improving" if d < -10 else "steady"}
-    wh = wx["hourly"]
-    wi = next((i for i, t in enumerate(wh["time"]) if t >= now), 0)
-    rain = [v for v in wh["precipitation_probability"][wi:wi + 24] if v is not None]
-    wind = [v for v in wh["wind_speed_10m"][wi:wi + 24] if v is not None]
     return {
         "location": f"Current location ({lat:.4f}, {lon:.4f})",
         "coordinates": [lat, lon], "observation_time_local": now, "timezone": aq["timezone"],
         "source": "Open-Meteo live model data",
         "current": {k: cur.get(k) for k in ["us_aqi", *NAMES]},
         "units": "ug/m3 for pollutants; US AQI scale",
-        "weather_now": {"temp_c": wx["current"]["temperature_2m"], "humidity_pct": wx["current"]["relative_humidity_2m"],
-                        "rain_mm": wx["current"]["precipitation"], "wind_kmh": wx["current"]["wind_speed_10m"],
-                        "wind_dir_deg": wx["current"]["wind_direction_10m"]},
-        "weather_24h": {"max_rain_chance_pct": max(rain) if rain else None,
-                        "avg_wind_kmh": round(sum(wind) / len(wind), 1) if wind else None},
+        **weather,
         "outlook_24h": outlook,
     }
 
@@ -266,8 +305,11 @@ def fallback(d: dict) -> dict:
     ratios = {k: (cur[k] or 0) / WHO[k] for k in WHO}
     top = max(ratios, key=ratios.get)
     wind, rain = w["wind_kmh"] or 0, d["weather_24h"]["max_rain_chance_pct"] or 0
-    wx = ("Wind is light, so pollution can linger." if wind < 8 else "Moderate-to-strong wind helps spread pollution out.") + \
-         (" Rain is likely, which washes particles from the air." if rain >= 50 else "")
+    if w.get("wind_kmh") is None:
+        wx = "Weather data is unavailable; weather impact cannot be assessed."
+    else:
+        wx = ("Wind is light, so pollution can linger." if wind < 8 else "Moderate-to-strong wind may help disperse pollution.") + \
+             (" Rain is forecast, which may reduce airborne particles." if rain >= 50 else "")
     outlook = (f"Forecast (modelled): AQI {o['aqi_min']}-{o['aqi_max']} over the next {o['hours_covered']} hours, trend {o['trend']}."
                if o else "No reliable 24-hour forecast was available.")
     sens = aqi is not None and aqi > 100
