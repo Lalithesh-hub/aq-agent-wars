@@ -23,6 +23,10 @@ CACHE_MAX_ENTRIES = 256
 MAX_ACTIVE_REQUESTS = 64
 MAX_DATA_FETCHES = 8
 MAX_LLM_REQUESTS = 4
+RATE_LIMIT_WINDOW = 60
+RATE_LIMIT_REQUESTS = 90
+RATE_LIMIT_CLIENTS_MAX = 2048
+RATE_LIMITS: OrderedDict[str, tuple[float, int]] = OrderedDict()
 CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 ACTIVE_REQUESTS = asyncio.Semaphore(MAX_ACTIVE_REQUESTS)
 DATA_FETCHES = asyncio.Semaphore(MAX_DATA_FETCHES)
@@ -100,6 +104,7 @@ HEALTH = {
     "Unhealthy": "Everyone may start to feel effects. Sensitive groups should stay indoors where possible; others should limit hard outdoor exercise.",
     "Very Unhealthy": "Health warning: avoid outdoor exertion for everyone, keep children and older adults indoors.",
     "Hazardous": "Emergency conditions: stay indoors, keep windows closed, use a well-fitted N95 mask if you must go out.",
+    "Unknown": "The air-quality index is unavailable, so health risk cannot be classified. Check an official local monitoring source.",
 }
 
 
@@ -140,86 +145,93 @@ async def get_json(c, url, params):
     raise httpx.HTTPError("Upstream request failed after retries")
 
 
-async def collect(city: str) -> dict:
-    """Fetch and normalise all measured/modelled inputs for the agents."""
+
+AQ_CURRENT = "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone"
+WX_CURRENT = "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m"
+
+
+def _series_outlook(aq: dict, now: str):
+    hourly = aq.get("hourly") or {}
+    times, values = hourly.get("time") or [], hourly.get("us_aqi") or []
+    idx = next((i for i, t in enumerate(times) if t >= now), 0)
+    values = [v for v in values[idx:idx + 24] if isinstance(v, (int, float))]
+    if len(values) < 6:
+        return None
+    delta = values[-1] - values[0]
+    return {"hours_covered": len(values), "aqi_min": min(values), "aqi_max": max(values),
+            "aqi_start": values[0], "aqi_end": values[-1],
+            "trend": "worsening" if delta > 10 else "improving" if delta < -10 else "steady"}
+
+
+def _weather_summary(wx: dict | None, now: str):
+    if not wx:
+        return ({"temp_c": None, "humidity_pct": None, "rain_mm": None,
+                 "wind_kmh": None, "wind_dir_deg": None},
+                {"max_rain_chance_pct": None, "avg_wind_kmh": None})
+    current = wx.get("current") or {}
+    hourly = wx.get("hourly") or {}
+    times = hourly.get("time") or []
+    idx = next((i for i, t in enumerate(times) if t >= now), 0)
+    rain = [v for v in (hourly.get("precipitation_probability") or [])[idx:idx + 24] if isinstance(v, (int, float))]
+    wind = [v for v in (hourly.get("wind_speed_10m") or [])[idx:idx + 24] if isinstance(v, (int, float))]
+    return (
+        {"temp_c": current.get("temperature_2m"), "humidity_pct": current.get("relative_humidity_2m"),
+         "rain_mm": current.get("precipitation"), "wind_kmh": current.get("wind_speed_10m"),
+         "wind_dir_deg": current.get("wind_direction_10m")},
+        {"max_rain_chance_pct": max(rain) if rain else None,
+         "avg_wind_kmh": round(sum(wind) / len(wind), 1) if wind else None},
+    )
+
+
+async def collect_at_coordinates(lat: float, lon: float, location: str) -> dict:
+    """Shared collector: air quality is essential; weather is optional enrichment."""
     async with DATA_FETCHES:
-        async with httpx.AsyncClient(timeout=15) as c:
-            g = await get_json(c, GEO, {"name": city, "count": 1})
-            if not g.get("results"):
-                raise HTTPException(404, f"Could not find a place called '{city}'. Check the spelling.")
-            p = g["results"][0]
-            lat, lon = p["latitude"], p["longitude"]
-            aq = await get_json(c, AQ, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                        "current": "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
-                                        "hourly": "us_aqi"})
-            wx = await get_json(c, WX, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
-                                        "hourly": "precipitation_probability,wind_speed_10m"})
-    cur, now = aq["current"], aq["current"]["time"]
-    h = aq["hourly"]
-    idx = next((i for i, t in enumerate(h["time"]) if t >= now), 0)
-    nxt = [v for v in h["us_aqi"][idx:idx + 24] if v is not None]
-    outlook = None
-    if len(nxt) >= 6:
-        d = nxt[-1] - nxt[0]
-        outlook = {"hours_covered": len(nxt), "aqi_min": min(nxt), "aqi_max": max(nxt),
-                   "aqi_start": nxt[0], "aqi_end": nxt[-1],
-                   "trend": "worsening" if d > 10 else "improving" if d < -10 else "steady"}
-    wh = wx["hourly"]
-    wi = next((i for i, t in enumerate(wh["time"]) if t >= now), 0)
-    rain = [v for v in wh["precipitation_probability"][wi:wi + 24] if v is not None]
-    wind = [v for v in wh["wind_speed_10m"][wi:wi + 24] if v is not None]
+        async with httpx.AsyncClient(timeout=15) as client:
+            aq = await get_json(client, AQ, {
+                "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
+                "current": AQ_CURRENT, "hourly": "us_aqi",
+            })
+            try:
+                wx = await get_json(client, WX, {
+                    "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
+                    "current": WX_CURRENT, "hourly": "precipitation_probability,wind_speed_10m",
+                })
+            except (httpx.HTTPError, KeyError, ValueError, asyncio.TimeoutError) as exc:
+                LOGGER.info("Weather enrichment unavailable; returning air-quality report only: %s", exc)
+                wx = None
+
+    current = aq.get("current") or {}
+    now = current.get("time")
+    if not now:
+        raise ValueError("Air-quality provider returned no observation time")
+    weather_now, weather_24h = _weather_summary(wx, now)
     return {
-        "location": ", ".join(x for x in [p["name"], p.get("admin1"), p.get("country")] if x),
-        "coordinates": [lat, lon], "observation_time_local": now, "timezone": aq["timezone"],
+        "location": location, "coordinates": [lat, lon],
+        "observation_time_local": now, "timezone": aq.get("timezone", "unknown"),
         "source": "Open-Meteo Air Quality API (CAMS atmospheric model: modelled, not a ground-station reading)",
-        "current": {k: cur.get(k) for k in ["us_aqi", *NAMES]},
+        "current": {key: current.get(key) for key in ["us_aqi", *NAMES]},
         "units": "ug/m3 for pollutants; US AQI scale",
-        "weather_now": {"temp_c": wx["current"]["temperature_2m"], "humidity_pct": wx["current"]["relative_humidity_2m"],
-                        "rain_mm": wx["current"]["precipitation"], "wind_kmh": wx["current"]["wind_speed_10m"],
-                        "wind_dir_deg": wx["current"]["wind_direction_10m"]},
-        "weather_24h": {"max_rain_chance_pct": max(rain) if rain else None,
-                        "avg_wind_kmh": round(sum(wind) / len(wind), 1) if wind else None},
-        "outlook_24h": outlook,
+        "weather_now": weather_now, "weather_24h": weather_24h,
+        "outlook_24h": _series_outlook(aq, now),
+        "data_quality": {"air_quality": "available", "weather": "available" if wx else "unavailable"},
     }
+
+
+async def collect(city: str) -> dict:
+    """Resolve a city, then use the shared coordinate collector."""
+    async with DATA_FETCHES:
+        async with httpx.AsyncClient(timeout=15) as client:
+            geo = await get_json(client, GEO, {"name": city, "count": 1})
+    results = geo.get("results") or []
+    if not results:
+        raise HTTPException(404, f"Could not find a place called '{city}'. Check the spelling.")
+    place = results[0]
+    label = ", ".join(x for x in [place.get("name"), place.get("admin1"), place.get("country")] if x)
+    return await collect_at_coordinates(float(place["latitude"]), float(place["longitude"]), label)
 
 
 async def collect_coordinates(lat: float, lon: float) -> dict:
-    async with DATA_FETCHES:
-        async with httpx.AsyncClient(timeout=15) as c:
-            aq = await get_json(c, AQ, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                        "current": "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
-                                        "hourly": "us_aqi"})
-            wx = await get_json(c, WX, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
-                                        "hourly": "precipitation_probability,wind_speed_10m"})
-    cur, now = aq["current"], aq["current"]["time"]
-    h = aq["hourly"]
-    idx = next((i for i, t in enumerate(h["time"]) if t >= now), 0)
-    nxt = [v for v in h["us_aqi"][idx:idx + 24] if v is not None]
-    outlook = None
-    if len(nxt) >= 6:
-        d = nxt[-1] - nxt[0]
-        outlook = {"hours_covered": len(nxt), "aqi_min": min(nxt), "aqi_max": max(nxt),
-                   "aqi_start": nxt[0], "aqi_end": nxt[-1],
-                   "trend": "worsening" if d > 10 else "improving" if d < -10 else "steady"}
-    wh = wx["hourly"]
-    wi = next((i for i, t in enumerate(wh["time"]) if t >= now), 0)
-    rain = [v for v in wh["precipitation_probability"][wi:wi + 24] if v is not None]
-    wind = [v for v in wh["wind_speed_10m"][wi:wi + 24] if v is not None]
-    return {
-        "location": f"Current location ({lat:.4f}, {lon:.4f})",
-        "coordinates": [lat, lon], "observation_time_local": now, "timezone": aq["timezone"],
-        "source": "Open-Meteo live model data",
-        "current": {k: cur.get(k) for k in ["us_aqi", *NAMES]},
-        "units": "ug/m3 for pollutants; US AQI scale",
-        "weather_now": {"temp_c": wx["current"]["temperature_2m"], "humidity_pct": wx["current"]["relative_humidity_2m"],
-                        "rain_mm": wx["current"]["precipitation"], "wind_kmh": wx["current"]["wind_speed_10m"],
-                        "wind_dir_deg": wx["current"]["wind_direction_10m"]},
-        "weather_24h": {"max_rain_chance_pct": max(rain) if rain else None,
-                        "avg_wind_kmh": round(sum(wind) / len(wind), 1) if wind else None},
-        "outlook_24h": outlook,
-    }
+    return await collect_at_coordinates(lat, lon, f"Current location ({lat:.4f}, {lon:.4f})")
 
 
 SYSTEM = """You are an AI Air Quality Intelligence System running a six-agent debate. Agents:
@@ -263,17 +275,23 @@ def fallback(d: dict) -> dict:
     cur, o, w = d["current"], d["outlook_24h"], d["weather_now"]
     aqi = cur["us_aqi"]
     cat = band(aqi)
-    ratios = {k: (cur[k] or 0) / WHO[k] for k in WHO}
-    top = max(ratios, key=ratios.get)
-    wind, rain = w["wind_kmh"] or 0, d["weather_24h"]["max_rain_chance_pct"] or 0
-    wx = ("Wind is light, so pollution can linger." if wind < 8 else "Moderate-to-strong wind helps spread pollution out.") + \
-         (" Rain is likely, which washes particles from the air." if rain >= 50 else "")
+    available = {k: cur.get(k) for k in WHO if isinstance(cur.get(k), (int, float))}
+    top = max(available, key=lambda k: available[k] / WHO[k]) if available else None
+    wind, rain = w.get("wind_kmh"), d.get("weather_24h", {}).get("max_rain_chance_pct")
+    wx_parts = []
+    if wind is None:
+        wx_parts.append("Weather data is unavailable, so wind dispersion cannot be assessed.")
+    else:
+        wx_parts.append("Wind is light, so pollution can linger." if wind < 8 else "Moderate-to-strong wind may help disperse pollution.")
+    if rain is not None and rain >= 50:
+        wx_parts.append("Rain is likely; its effect on local particle levels may vary.")
+    wx = " ".join(wx_parts)
     outlook = (f"Forecast (modelled): AQI {o['aqi_min']}-{o['aqi_max']} over the next {o['hours_covered']} hours, trend {o['trend']}."
                if o else "No reliable 24-hour forecast was available.")
     sens = aqi is not None and aqi > 100
     return {
         "agent_reports": {
-            "researcher": f"US AQI {aqi} ({cat}). Highest pollutant relative to WHO guideline: {NAMES[top]}.",
+            "researcher": f"US AQI {aqi} ({cat}). " + (f"Highest pollutant relative to WHO guideline: {NAMES[top]}." if top else "Pollutant comparison is unavailable because measurements are missing."),
             "health": HEALTH[cat],
             "scientist": "Typical urban sources: traffic, industry, construction dust, burning. Sources cannot be confirmed from this data alone.",
             "weather": wx,
@@ -284,32 +302,57 @@ def fallback(d: dict) -> dict:
                     "revision": "Use it as a good guide, and verify with a local monitoring station for important decisions."}],
         "final": {
             "summary": f"{d['location']} at {d['observation_time_local']} ({d['timezone']}): US AQI {aqi}, {cat}.",
-            "contributors": [f"Main pollutant by guideline ratio: {NAMES[top]} (estimate)", "Likely local traffic, industry and dust (not confirmed)"],
+            "contributors": [f"Main pollutant by guideline ratio: {NAMES[top]} (estimate)" if top else "Dominant pollutant could not be estimated (measurements unavailable)", "Likely local traffic, industry and dust (not confirmed)"],
             "health_risk": HEALTH[cat], "weather_impact": wx, "outlook": outlook,
             "precautions": [
                 {"urgency": "High" if sens else "Low", "action": "Sensitive people: limit long outdoor exertion." if sens else "No special precautions needed for most people."},
                 {"urgency": "Medium", "action": "Check a local monitoring station before planning outdoor exercise."},
                 {"urgency": "Low", "action": "Keep asthma medication handy if you have it."}],
             "improvements": ["Dust control at construction sites", "Vehicle and industry emission checks", "More public transport and cycling routes"],
-            "confidence": {"score": 55, "missing_data": []}},
+            "confidence": {"score": 55 if top else 25, "missing_data": [k for k, v in cur.items() if v is None] + (["weather"] if w.get("wind_kmh") is None else [])}},
     }
 
 
 @app.middleware("http")
 async def security_headers(request, call_next):
-    try:
-        await asyncio.wait_for(ACTIVE_REQUESTS.acquire(), timeout=0.1)
-    except asyncio.TimeoutError:
-        response = JSONResponse(
-            {"detail": "The service is busy. Please retry shortly."},
-            status_code=503,
-            headers={"Retry-After": "1"},
-        )
+    # Best-effort per-process API throttling. Deploy a gateway/WAF for distributed limits.
+    if request.url.path.startswith("/api/"):
+        client_key = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        window_start, count = RATE_LIMITS.get(client_key, (now, 0))
+        if now - window_start >= RATE_LIMIT_WINDOW:
+            window_start, count = now, 0
+        if count >= RATE_LIMIT_REQUESTS:
+            response = JSONResponse(
+                {"detail": "Too many requests. Please wait before trying again."},
+                status_code=429,
+                headers={"Retry-After": str(max(1, int(RATE_LIMIT_WINDOW - (now - window_start))))},
+            )
+        else:
+            RATE_LIMITS[client_key] = (window_start, count + 1)
+            RATE_LIMITS.move_to_end(client_key)
+            while len(RATE_LIMITS) > RATE_LIMIT_CLIENTS_MAX:
+                RATE_LIMITS.popitem(last=False)
+            response = None
     else:
+        response = None
+
+    if response is None:
         try:
-            response = await call_next(request)
-        finally:
-            ACTIVE_REQUESTS.release()
+            await asyncio.wait_for(ACTIVE_REQUESTS.acquire(), timeout=0.1)
+        except asyncio.TimeoutError:
+            response = JSONResponse(
+                {"detail": "The service is busy. Please retry shortly."},
+                status_code=503,
+                headers={"Retry-After": "1"},
+            )
+        else:
+            try:
+                response = await call_next(request)
+            finally:
+                ACTIVE_REQUESTS.release()
+    response.headers["X-RateLimit-Limit"] = str(RATE_LIMIT_REQUESTS)
+    response.headers["X-RateLimit-Remaining"] = str(max(0, RATE_LIMIT_REQUESTS - RATE_LIMITS.get(request.client.host if request.client else "unknown", (0, 0))[1]))
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -320,19 +363,39 @@ async def security_headers(request, call_next):
 
 @app.get("/api/location")
 async def location_report(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-180, le=180)):
+    key = f"coordinates:{lat:.2f}:{lon:.2f}"
+    hit = get_cached_report(key)
+    if hit is not None:
+        return hit
+    request_lock = await acquire_city_request_lock(key)
     try:
-        data = await collect_coordinates(lat, lon)
-        rep = await llm_report(data)
-        mode = "ai-debate" if rep else "rule-based"
-        if not rep:
-            rep = fallback(data)
-        return {"data": data, "category": band(data["current"]["us_aqi"]), "report": rep, "mode": mode}
-    except Exception:
-        raise HTTPException(502, "Live environmental data is unavailable. Try again in a minute.")
+        async with request_lock.lock:
+            hit = get_cached_report(key)
+            if hit is not None:
+                return hit
+            data = await collect_coordinates(lat, lon)
+            try:
+                rep = await llm_report(data)
+            except Exception:
+                LOGGER.exception("AI report generation failed; using deterministic fallback")
+                rep = None
+            out = {"data": data, "category": band(data["current"].get("us_aqi")),
+                   "report": rep or fallback(data), "mode": "ai-debate" if rep else "rule-based"}
+            set_cached_report(key, out)
+            return out
+    except (httpx.HTTPError, KeyError, ValueError, asyncio.TimeoutError):
+        LOGGER.exception("Current-location environmental report failed")
+        stale = get_cached_report(key, allow_stale=True)
+        if stale is not None:
+            return stale
+        raise HTTPException(503, "Live environmental data is unavailable. Try again shortly.",
+                            headers={"Retry-After": "30"})
+    finally:
+        await release_city_request_lock(key, request_lock)
 
 
 @app.get("/api/report")
-async def report(city: str = Query(..., min_length=2, max_length=80)):
+async def report(city: str = Query(..., min_length=2, max_length=80, pattern=r"^[\w\s,.'-]+$")):
     city = " ".join(city.split())
     key = city.lower()
     hit = get_cached_report(key)
@@ -364,7 +427,7 @@ async def report(city: str = Query(..., min_length=2, max_length=80)):
                 rep, mode = None, "rule-based"
             if not rep:
                 rep, mode = fallback(data), "rule-based"
-            out = {"data": data, "category": band(data["current"]["us_aqi"]), "report": rep, "mode": mode}
+            out = {"data": data, "category": band(data["current"].get("us_aqi")), "report": rep, "mode": mode}
             set_cached_report(key, out)
             return out
     finally:
