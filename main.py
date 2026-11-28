@@ -27,6 +27,8 @@ CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 ACTIVE_REQUESTS = asyncio.Semaphore(MAX_ACTIVE_REQUESTS)
 DATA_FETCHES = asyncio.Semaphore(MAX_DATA_FETCHES)
 LLM_REQUESTS = asyncio.Semaphore(MAX_LLM_REQUESTS)
+# Keep aggregate Open-Meteo traffic modest across concurrent visitors.
+UPSTREAM_REQUESTS = asyncio.Semaphore(2)
 
 
 @dataclass
@@ -39,14 +41,25 @@ CITY_REQUEST_LOCKS: dict[str, CityRequestLock] = {}
 CITY_REQUEST_LOCKS_GUARD = asyncio.Lock()
 
 
-def get_cached_report(key: str):
+STALE_TTL = 6 * 60 * 60  # retain reports for temporary upstream outages
+
+
+def get_cached_report(key: str, allow_stale: bool = False):
     hit = CACHE.get(key)
     if hit is None:
         return None
-    if time.time() - hit[0] >= TTL:
-        del CACHE[key]
+    age = time.time() - hit[0]
+    if age >= (STALE_TTL if allow_stale else TTL):
+        if age >= STALE_TTL:
+            CACHE.pop(key, None)
         return None
     CACHE.move_to_end(key)
+    if allow_stale and age >= TTL:
+        stale = dict(hit[1])
+        stale["_cache_status"] = "stale"
+        stale["_cache_age_seconds"] = int(age)
+        stale["_notice"] = "Showing previously retrieved data because the live data provider is temporarily rate-limiting requests."
+        return stale
     return hit[1]
 
 
@@ -95,9 +108,36 @@ def band(aqi):
 
 
 async def get_json(c, url, params):
-    r = await c.get(url, params=params)
-    r.raise_for_status()
-    return r.json()
+    """Fetch JSON with bounded concurrency and retries for transient provider limits."""
+    last_error = None
+    for attempt in range(3):
+        try:
+            async with UPSTREAM_REQUESTS:
+                r = await c.get(url, params=params)
+            if r.status_code == 429 or r.status_code in (500, 502, 503, 504):
+                if attempt == 2:
+                    r.raise_for_status()
+                retry_after = r.headers.get("Retry-After")
+                try:
+                    delay = min(max(float(retry_after), 1.0), 12.0) if retry_after else 1.5 * (2 ** attempt)
+                except ValueError:
+                    delay = 1.5 * (2 ** attempt)
+                await asyncio.sleep(delay)
+                continue
+            r.raise_for_status()
+            return r.json()
+        except httpx.HTTPStatusError as exc:
+            last_error = exc
+            if exc.response.status_code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise
+        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            last_error = exc
+            if attempt == 2:
+                raise
+            await asyncio.sleep(1.0 * (2 ** attempt))
+    if last_error:
+        raise last_error
+    raise httpx.HTTPError("Upstream request failed after retries")
 
 
 async def collect(city: str) -> dict:
@@ -109,13 +149,12 @@ async def collect(city: str) -> dict:
                 raise HTTPException(404, f"Could not find a place called '{city}'. Check the spelling.")
             p = g["results"][0]
             lat, lon = p["latitude"], p["longitude"]
-            aq, wx = await asyncio.gather(
-                get_json(c, AQ, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                 "current": "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
-                                 "hourly": "us_aqi"}),
-                get_json(c, WX, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                 "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
-                                 "hourly": "precipitation_probability,wind_speed_10m"}))
+            aq = await get_json(c, AQ, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
+                                        "current": "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
+                                        "hourly": "us_aqi"})
+            wx = await get_json(c, WX, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
+                                        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
+                                        "hourly": "precipitation_probability,wind_speed_10m"})
     cur, now = aq["current"], aq["current"]["time"]
     h = aq["hourly"]
     idx = next((i for i, t in enumerate(h["time"]) if t >= now), 0)
@@ -148,13 +187,12 @@ async def collect(city: str) -> dict:
 async def collect_coordinates(lat: float, lon: float) -> dict:
     async with DATA_FETCHES:
         async with httpx.AsyncClient(timeout=15) as c:
-            aq, wx = await asyncio.gather(
-                get_json(c, AQ, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                 "current": "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
-                                 "hourly": "us_aqi"}),
-                get_json(c, WX, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
-                                 "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
-                                 "hourly": "precipitation_probability,wind_speed_10m"}))
+            aq = await get_json(c, AQ, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
+                                        "current": "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
+                                        "hourly": "us_aqi"})
+            wx = await get_json(c, WX, {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
+                                        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
+                                        "hourly": "precipitation_probability,wind_speed_10m"})
     cur, now = aq["current"], aq["current"]["time"]
     h = aq["hourly"]
     idx = next((i for i, t in enumerate(h["time"]) if t >= now), 0)
@@ -312,7 +350,14 @@ async def report(city: str = Query(..., min_length=2, max_length=80)):
                 raise
             except (httpx.HTTPError, KeyError, ValueError):
                 LOGGER.exception("Live air quality data request failed")
-                raise HTTPException(502, "The air quality data service did not respond. Try again in a minute.")
+                stale = get_cached_report(key, allow_stale=True)
+                if stale is not None:
+                    return stale
+                raise HTTPException(
+                    503,
+                    "The live environmental data provider is temporarily rate-limiting requests. Please retry shortly.",
+                    headers={"Retry-After": "30"},
+                )
             try:
                 rep, mode = await llm_report(data), "ai-debate"
             except Exception:
