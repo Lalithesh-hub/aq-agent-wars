@@ -12,7 +12,7 @@
 :root{--bg:#080b12;--panel:#101621;--panel2:#141d2a;--line:rgba(173,195,225,.12);--text:#f2f6ff;--muted:#8997ad;--cyan:#62e7df;--blue:#6b9cff;--violet:#b48cff;--green:#69e6a6;--amber:#ffd16d;--red:#ff777e;--shadow:0 24px 80px rgba(0,0,0,.35)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 15% -10%,rgba(63,112,176,.18),transparent 38%),radial-gradient(ellipse at 95% 15%,rgba(126,75,183,.12),transparent 30%),var(--bg);color:var(--text);font:15px/1.6 Manrope,system-ui,sans-serif;min-height:100vh}
 body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.18;background-image:linear-gradient(rgba(155,185,225,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(155,185,225,.045) 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(to bottom,black,transparent 80%);z-index:-1}
-*{scrollbar-color:#34445b transparent}button,input{font:inherit}button{cursor:pointer}main{max-width:1240px;margin:auto;padding:0 30px 80px}
+*{scrollbar-color:#34445b transparent}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,.hint:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}.hint[role="button"]{cursor:pointer}main{max-width:1240px;margin:auto;padding:0 30px 80px}
 nav{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:800;letter-spacing:.16em}.brandmark{width:34px;height:34px;border:1px solid rgba(98,231,223,.55);border-radius:11px;display:grid;place-items:center;color:var(--cyan);box-shadow:0 0 24px #62e7df24}.brandmark img{width:32px;height:32px;display:block}
 .navright{display:flex;align-items:center;gap:18px;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase}.live{display:flex;align-items:center;gap:8px;color:#a8f5d2}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green)}
@@ -47,13 +47,14 @@ h1{font-size:clamp(42px,6vw,76px);line-height:1.03;letter-spacing:-.065em;margin
 <nav><div class="brand"><div class="brandmark"><img src="/logo.svg" alt="AETHER logo"></div>AETHER</div><div class="navright"><span class="live"><i class="dot"></i><span class="statusword">Intelligence system online</span></span><span>Agent Wars / 2026</span></div></nav>
 <section class="hero"><div><div class="eyebrow">AIR QUALITY INTELLIGENCE</div><h1>Know the air.<br><span>Protect your health.</span></h1><p class="lede">Check live air quality, weather, and health guidance for your city or current location.</p>
 <form class="searchbox" id="f"><input id="city" name="city" placeholder="Enter a city" maxlength="80" required aria-label="City"><button id="go" type="submit">CHECK AIR&nbsp; ↗</button><button id="locate" type="button">MY LOCATION&nbsp; ◎</button></form>
-<div class="hints"><span>QUICK CHECK</span><span class="hint" data-city="Chennai">Chennai</span><span class="hint" data-city="Delhi">Delhi</span><span class="hint" data-city="Mumbai">Mumbai</span><span class="hint" data-city="Bengaluru">Bengaluru</span></div><div id="status" role="status" aria-live="polite"></div></div>
+<div class="hints"><span>QUICK CHECK</span><span class="hint" role="button" tabindex="0" data-city="Chennai">Chennai</span><span class="hint" role="button" tabindex="0" data-city="Delhi">Delhi</span><span class="hint" role="button" tabindex="0" data-city="Mumbai">Mumbai</span><span class="hint" role="button" tabindex="0" data-city="Bengaluru">Bengaluru</span></div><div id="status" role="status" aria-live="polite"></div></div>
 <div class="hero-art"><div class="globe" id="globe"><div class="globe-map" id="globeMap"></div><div class="globe-marker" id="globeMarker"><span class="globe-label" id="globeLabel">World</span></div></div><div class="floatlabel fl1">LIVE ATMOSPHERE</div><div class="floatlabel fl2">LOCATION LOCK</div><div class="floatlabel fl3">AQI // LIVE</div></div></section>
 <div id="out" hidden></div>
 <footer class="foot"><div><strong>AETHER</strong><br>Collective intelligence for a breathable future.</div><div>DATA: OPEN-METEO / CAMS MODEL<br>Not a ground-station reading. Verify with CPCB / TNPCB.</div></footer>
 </main>
 <script>
 const $=s=>document.querySelector(s);
+const fmt=(v,unit="")=>v===null||v===undefined?"Unavailable":`${esc(v)}${unit}`;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const COL={"Good":"#69e6a6","Moderate":"#ffd16d","Unhealthy for Sensitive Groups":"#f2a45e","Unhealthy":"#ff777e","Very Unhealthy":"#b48cff","Hazardous":"#ff526d"};
 const AG={researcher:["Air Quality Researcher","POLLUTANT INTELLIGENCE","⌁","#62e7df"],health:["Health Expert","HUMAN IMPACT","✚","#ff8c9b"],scientist:["Environmental Scientist","ROOT-CAUSE ANALYSIS","◈","#69e6a6"],weather:["Weather Analyst","ATMOSPHERIC FORECAST","☼","#ffd16d"],critic:["Critical Debater","EVIDENCE CHALLENGE","⚡","#b48cff"],chief:["Chief Decision Maker","FINAL AUTHORITY","◎","#78a9ff"]};
@@ -88,7 +89,7 @@ function render(r){
  $("#out").innerHTML=`
  <div class="sectionhead"><div><div class="kicker">01 / CITY INTELLIGENCE</div><h2>Environmental snapshot</h2></div><p>${esc(d.location)} · ${esc(d.observation_time_local)} local time</p></div>
  <section class="overview"><article class="panel aqi-card"><div class="aqi-top"><span class="kicker">CURRENT AIR QUALITY INDEX</span><span class="pill">US AQI SCALE</span></div><div class="aqi-value" style="color:${col}">${esc(aqi??"N/A")}</div><div class="aqi-category">${esc(r.category)}</div><div class="aqi-sub">Air quality classification · Modelled estimate</div><div class="scale"><div class="pin" style="left:calc(${pos}% - 2px)"></div></div><div class="ticks"><span>0 GOOD</span><span>50</span><span>100</span><span>150</span><span>200</span><span>300+</span></div><div class="locationline">⌖ &nbsp;${esc(d.location)} &nbsp;·&nbsp; ${esc(d.timezone)}<br><span style="color:#718198">Source: ${esc(d.source)}</span></div></article>
- <article class="panel weather-card"><div><div class="kicker">LOCAL ATMOSPHERE</div><div class="weather-big">${esc(w.temp_c)}°<span style="font-size:20px;color:#8fa1b8">C</span></div><div style="color:#a9b7ca;font-size:12px">Current weather conditions</div></div><div class="weather-grid"><div class="weather-stat"><span>HUMIDITY</span><b>${esc(w.humidity_pct)}%</b></div><div class="weather-stat"><span>WIND SPEED</span><b>${esc(w.wind_kmh)} km/h</b></div><div class="weather-stat"><span>PRECIPITATION</span><b>${esc(w.rain_mm)} mm</b></div><div class="weather-stat"><span>24H RAIN CHANCE</span><b>${esc(d.weather_24h.max_rain_chance_pct??"—")}%</b></div></div></article></section>
+ <article class="panel weather-card"><div><div class="kicker">LOCAL ATMOSPHERE</div><div class="weather-big">${fmt(w.temp_c,"°")}<span style="font-size:20px;color:#8fa1b8">C</span></div><div style="color:#a9b7ca;font-size:12px">Current weather conditions</div></div><div class="weather-grid"><div class="weather-stat"><span>HUMIDITY</span><b>${fmt(w.humidity_pct,"%")}</b></div><div class="weather-stat"><span>WIND SPEED</span><b>${fmt(w.wind_kmh," km/h")}</b></div><div class="weather-stat"><span>PRECIPITATION</span><b>${fmt(w.rain_mm," mm")}</b></div><div class="weather-stat"><span>24H RAIN CHANCE</span><b>${fmt(d.weather_24h.max_rain_chance_pct,"%")}</b></div></div></article></section>
  <div class="sectionhead"><div><div class="kicker">02 / PARTICULATE BREAKDOWN</div><h2>What's in the air</h2></div><p>Current pollutant concentrations · µg/m³</p></div><section class="metrics">${metrics}</section>
  <div class="sectionhead"><div><div class="kicker">03 / THE INTELLIGENCE COUNCIL</div><h2>Six minds. One mission.</h2></div><p>${r.mode==="ai-debate"?"AI-POWERED DEBATE":"RULE-BASED FALLBACK"}</p></div><section class="agents">${agents}</section>
  <div class="sectionhead"><div><div class="kicker">04 / ADVERSARIAL REASONING</div><h2>Inside the debate</h2></div><p>Claims challenged · Evidence reviewed</p></div><section class="debates">${debates||'<article class="panel deb">No debate entries were returned.</article>'}</section>
@@ -111,6 +112,11 @@ $("#f").addEventListener("submit",async e=>{
  finally{b.disabled=false;b.textContent="CHECK AIR  ↗";}
 });
 
+document.querySelectorAll(".hint[data-city]").forEach(chip=>{
+ const run=()=>{$("#city").value=chip.dataset.city;$("#f").requestSubmit();};
+ chip.addEventListener("click",run);
+ chip.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();run();}});
+});
 $("#locate").addEventListener("click",()=>{
  const s=$("#status"),b=$("#locate");
  if(!navigator.geolocation){s.className="err";s.textContent="Location is not supported by this browser.";return;}

@@ -1,19 +1,33 @@
-# AETHER Render rate-limit fix
+# Competition quality upgrade
 
-## What changed
+## Implemented in this source package
 
-- Added bounded concurrency for Open-Meteo requests.
-- Added bounded retries with exponential backoff and `Retry-After` support for HTTP 429 and temporary 5xx responses.
-- Changed the air-quality and weather requests to run sequentially instead of bursting both upstream endpoints at once.
-- Kept successful city reports in the existing 10-minute cache and retained them for up to 6 hours for clearly labelled stale fallback during provider outages.
-- Returns HTTP 503 with `Retry-After` when no cached report is available, instead of a generic 502.
-- Preserved the frontend, globe assets, API response structure for normal live responses, and Render configuration.
+- Consolidated city and current-location environmental collection into one shared coordinate pipeline.
+- Made weather enrichment optional: an upstream weather failure no longer blocks a valid air-quality report.
+- Added explicit `data_quality` metadata so clients can distinguish missing weather from missing air-quality data.
+- Added bounded coordinate-report caching and request coalescing for current-location lookups, matching city-report protection.
+- Added stale-cache fallback for temporary current-location provider failures.
+- Hardened deterministic fallback reporting for missing AQI, pollutant, and weather values.
+- Added bounded per-process API request throttling, tightened city query validation, and retained coordinate bounds validation.
+- Improved keyboard access for quick-city controls, visible focus indicators, and unavailable-weather messaging.
+- Added regression coverage for rate limits, missing values, invalid input, health endpoint, and concurrency.
 
-## Deploy to Render
+## Verification
 
-1. Extract this ZIP.
-2. Replace the files in your GitHub repository with the contents of the `aether-render-rate-limit-fix` folder (do not upload `.venv` or local `.git` folders).
-3. Commit and push to the branch connected to Render.
-4. Wait for the Render deployment to finish, then test Chennai and Delhi.
+Run from this directory:
 
-No new environment variable is required. This reduces request bursts and handles temporary 429 responses, but cannot guarantee availability if the upstream provider continues to rate-limit the Render server's shared outbound IP.
+```bash
+python -m unittest discover -s tests -v
+node --check /tmp/aether-inline.js
+node netlify/build.mjs
+```
+
+The in-memory rate limiter is a best-effort single-process control, not a substitute for a distributed gateway/WAF. The test suite uses mocked upstream responses; it does not require API keys or consume Open-Meteo quota.
+
+## Deployment notes
+
+- Keep `GEMINI_API_KEY` only in Render environment variables; never put it in frontend code or commit it.
+- Set Netlify `API_BASE_URL` to the Render service base URL.
+- Deploy the backend and frontend together so the Netlify proxy and API response schema stay in sync.
+- The Netlify proxy is same-origin for browser requests; no permissive wildcard CORS policy is needed.
+- This package does not change the live Netlify or Render deployments. Deploy only after reviewing the diff and running the tests in CI.

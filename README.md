@@ -25,3 +25,22 @@ the Render service base URL, without a trailing path, then deploy.
 
 ## Data
 Open-Meteo Air Quality (CAMS model) + Open-Meteo Forecast. Values are modelled, not ground-station readings.
+
+
+## Quality upgrade notes
+
+See [PATCH_NOTES.md](PATCH_NOTES.md) for the shared collector, optional weather enrichment, cache protection, validation, accessibility improvements, test coverage, and deployment checklist.
+
+## Verify before deployment
+
+Run the regression suite from the project directory:
+
+```bash
+python -m unittest discover -s tests -v
+node netlify/build.mjs
+```
+
+Keep `GEMINI_API_KEY` in Render environment settings only. Configure Netlify's `API_BASE_URL`
+to the Render service URL. The browser calls the same-origin Netlify proxy; do not enable
+wildcard CORS for arbitrary origins. The API includes per-process request throttling and
+concurrency bounds; use a managed gateway/WAF if you need distributed rate limits.
