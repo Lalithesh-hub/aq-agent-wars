@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AETHER logo">
+  <defs>
+    <linearGradient id="g" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#62E7DF"/><stop offset="1" stop-color="#78A9FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="#101621" stroke="#62E7DF" stroke-opacity=".55"/>
+  <path d="M32 11 50 21.5v21L32 53 14 42.5v-21L32 11Z" fill="none" stroke="url(#g)" stroke-width="2.5"/>
+  <path d="M20 39c6-14 18-14 24-14M22 44c7-9 13-12 21-12" fill="none" stroke="#62E7DF" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="4" fill="#62E7DF"/>
+</svg>

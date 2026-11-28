@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080b12">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/logo.svg">
+<title>AETHER — Air Quality</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#080b12;--panel:#101621;--panel2:#141d2a;--line:rgba(173,195,225,.12);--text:#f2f6ff;--muted:#8997ad;--cyan:#62e7df;--blue:#6b9cff;--violet:#b48cff;--green:#69e6a6;--amber:#ffd16d;--red:#ff777e;--shadow:0 24px 80px rgba(0,0,0,.35)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 15% -10%,rgba(63,112,176,.18),transparent 38%),radial-gradient(ellipse at 95% 15%,rgba(126,75,183,.12),transparent 30%),var(--bg);color:var(--text);font:15px/1.6 Manrope,system-ui,sans-serif;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.18;background-image:linear-gradient(rgba(155,185,225,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(155,185,225,.045) 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(to bottom,black,transparent 80%);z-index:-1}
+*{scrollbar-color:#34445b transparent}button,input{font:inherit}button{cursor:pointer}main{max-width:1240px;margin:auto;padding:0 30px 80px}
+nav{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:800;letter-spacing:.16em}.brandmark{width:34px;height:34px;border:1px solid rgba(98,231,223,.55);border-radius:11px;display:grid;place-items:center;color:var(--cyan);box-shadow:0 0 24px #62e7df24}.brandmark img{width:32px;height:32px;display:block}
+.navright{display:flex;align-items:center;gap:18px;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase}.live{display:flex;align-items:center;gap:8px;color:#a8f5d2}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green)}
+.hero{padding:74px 0 44px;display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center}.eyebrow,.kicker{font:11px 'DM Mono',monospace;letter-spacing:.19em;text-transform:uppercase;color:var(--cyan)}.eyebrow{display:flex;align-items:center;gap:10px}.eyebrow:before{content:"";width:26px;height:1px;background:var(--cyan)}
+h1{font-size:clamp(42px,6vw,76px);line-height:1.03;letter-spacing:-.065em;margin:19px 0 18px;font-weight:800;max-width:740px}h1 span{background:linear-gradient(100deg,var(--cyan),#91a8ff 55%,var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{max-width:610px;color:#a3b0c3;font-size:16px;line-height:1.85;margin:0 0 28px}
+.searchbox{max-width:650px;padding:7px;display:flex;gap:8px;background:rgba(17,25,38,.9);border:1px solid rgba(98,231,223,.25);border-radius:15px;box-shadow:0 0 0 5px rgba(98,231,223,.035),var(--shadow)}
+.searchbox input{min-width:0;flex:1;background:transparent;border:0;outline:0;color:var(--text);padding:12px 14px;font-size:15px}.searchbox input::placeholder{color:#65748b}
+.searchbox button{border:0;border-radius:10px;padding:12px 19px;background:linear-gradient(110deg,#5de2d8,#78a9ff);color:#061018;font-weight:800;font-size:13px;box-shadow:0 6px 22px #62e7df30;transition:.2s}.searchbox button:hover{transform:translateY(-2px);filter:brightness(1.08)}.searchbox #locate{background:rgba(98,231,223,.08);color:var(--cyan);border:1px solid rgba(98,231,223,.24);box-shadow:none}.searchbox #locate:hover{background:rgba(98,231,223,.15)}button:disabled{opacity:.6;cursor:wait;transform:none}
+.hints{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px;color:#718198;font-size:11px}.hint{border:1px solid var(--line);padding:4px 9px;border-radius:20px;color:#9ba9bd;cursor:pointer}.hint:hover{border-color:#62e7df77;color:var(--cyan)}
+
+.hero-art{min-height:360px;position:relative;display:grid;place-items:center;isolation:isolate}
+.globe{width:min(330px,72vw);aspect-ratio:1;border-radius:50%;position:relative;overflow:hidden;background:radial-gradient(circle at 35% 28%,#163d57 0%,#061522 48%,#02050b 78%);border:1px solid rgba(98,231,223,.48);box-shadow:inset -38px -20px 65px rgba(0,0,0,.82),inset 8px 5px 28px rgba(178,239,255,.12),0 0 0 10px rgba(98,231,223,.025),0 0 70px rgba(51,174,218,.22);transform-style:preserve-3d;animation:earthFloat 7s ease-in-out infinite}
+.globe:before{content:"";position:absolute;inset:-1px;border-radius:50%;z-index:3;pointer-events:none;background:radial-gradient(ellipse at 32% 26%,rgba(232,250,255,.22),transparent 18%,transparent 48%,rgba(0,3,12,.18) 65%,rgba(0,3,12,.9) 100%),linear-gradient(90deg,rgba(0,0,0,.48),transparent 28%,transparent 68%,rgba(0,0,0,.56));box-shadow:inset 0 0 24px rgba(104,220,255,.18)}
+.globe:after{content:"";position:absolute;inset:-5%;border:1px solid rgba(98,231,223,.20);border-radius:50%;z-index:4;pointer-events:none;box-shadow:0 0 28px rgba(98,231,223,.12)}
+.globe-map{position:absolute;inset:0;border-radius:50%;z-index:1;background-image:url('/earth.jpg');background-size:200% 100%;background-position:50% 50%;background-repeat:repeat-x;filter:saturate(.82) contrast(1.08) brightness(.78);transition:background-position 2.4s cubic-bezier(.18,.78,.18,1),filter .5s}
+.globe-map:before{content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(90deg,rgba(3,13,25,.16),transparent 40%,rgba(1,7,17,.35)),radial-gradient(ellipse at 50% 50%,transparent 46%,rgba(0,0,0,.18) 100%)}
+.globe-marker{position:absolute;left:50%;top:50%;width:13px;height:13px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;z-index:6;box-shadow:0 0 9px #fff,0 0 22px var(--marker-color,#62e7df),0 0 42px var(--marker-color,#62e7df)}
+.globe-marker:before{content:"";position:absolute;inset:-9px;border:1px solid rgba(255,255,255,.8);border-radius:50%;animation:pulse 1.8s ease-out infinite}
+.globe-label{position:absolute;left:50%;top:calc(50% + 22px);transform:translateX(-50%);padding:4px 9px;border:1px solid rgba(98,231,223,.3);border-radius:20px;background:#07111bef;color:#d7fff9;font:10px 'DM Mono',monospace;white-space:nowrap;z-index:7;box-shadow:0 5px 18px #0008}
+.floatlabel{position:absolute;padding:8px 11px;border:1px solid rgba(98,231,223,.2);border-radius:9px;background:rgba(8,17,29,.82);backdrop-filter:blur(12px);color:#b9d5e5;font:9px 'DM Mono',monospace;letter-spacing:.12em;box-shadow:0 10px 28px #0005;z-index:8}
+.fl1{top:15%;left:0}.fl2{right:0;top:39%}.fl3{bottom:13%;left:10%}
+@keyframes pulse{to{inset:-20px;opacity:0}}@keyframes earthFloat{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-8px) rotate(1deg)}}
+.sectionhead{display:flex;align-items:end;justify-content:space-between;gap:20px;margin:48px 0 18px}.sectionhead h2{font-size:clamp(23px,3vw,32px);letter-spacing:-.045em;line-height:1.15;margin:7px 0 0}.sectionhead>p{margin:0;color:var(--muted);font:11px 'DM Mono',monospace;text-align:right}
+.panel{background:linear-gradient(145deg,rgba(21,31,46,.96),rgba(13,20,31,.96));border:1px solid var(--line);border-radius:18px;box-shadow:0 16px 42px rgba(0,0,0,.16)}.overview{display:grid;grid-template-columns:1.05fr .95fr;gap:16px}.aqi-card,.weather-card{padding:26px;min-height:270px}.aqi-top{display:flex;align-items:center;justify-content:space-between;gap:12px}.pill{font:9px 'DM Mono',monospace;color:var(--cyan);border:1px solid #62e7df44;padding:5px 9px;border-radius:30px}.aqi-value{font-size:clamp(64px,9vw,100px);font-weight:800;letter-spacing:-.09em;line-height:1.1;margin-top:14px}.aqi-category{font-size:19px;font-weight:800}.aqi-sub{color:var(--muted);font-size:11px;margin-top:2px}.scale{height:7px;border-radius:10px;margin-top:25px;background:linear-gradient(90deg,#69e6a6 0 16.6%,#ffd16d 16.6% 33.3%,#f2a45e 33.3% 50%,#ff777e 50% 66.6%,#b48cff 66.6% 83.3%,#ff526d 83.3%);position:relative}.pin{position:absolute;top:-5px;width:4px;height:17px;border-radius:4px;background:#fff;box-shadow:0 0 8px #fff}.ticks{display:flex;justify-content:space-between;color:#718198;font:9px 'DM Mono',monospace;margin-top:8px}.locationline{border-top:1px solid var(--line);margin-top:21px;padding-top:14px;color:#c3d0df;font-size:11px}.weather-card{display:flex;flex-direction:column;justify-content:space-between}.weather-big{font-size:66px;line-height:1.1;font-weight:800;letter-spacing:-.08em;margin-top:14px}.weather-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:20px}.weather-stat{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:3px}.weather-stat span,.metric .name{font:9px 'DM Mono',monospace;letter-spacing:.12em;color:#8394aa}.weather-stat b{font-size:17px}
+.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}.metric{padding:17px;min-width:0}.metric strong{display:block;font-size:25px;margin:7px 0 1px;letter-spacing:-.04em}.metric small{color:#718198;font-size:9px}.agents{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.agent{padding:19px;border-top:2px solid var(--agent);min-height:170px}.agenthead{display:flex;justify-content:space-between;align-items:center;gap:12px}.agentname{font-weight:800;font-size:14px}.role{font:9px 'DM Mono',monospace;color:var(--agent);letter-spacing:.1em;margin-top:3px}.agenticon{width:35px;height:35px;display:grid;place-items:center;border-radius:11px;background:rgba(98,231,223,.08);color:var(--agent);font-size:20px}.agent p,.deb p,.reportblock p{font-size:12px;line-height:1.8;color:#aab8ca;margin:14px 0 0}.debates{display:grid;gap:10px}.deb{padding:18px;display:grid;grid-template-columns:170px 1fr;gap:20px}.debwho{font:11px 'DM Mono',monospace;color:var(--violet);letter-spacing:.08em}.deb b{font-size:10px;color:#dce7f5}.deb p{margin:3px 0 10px}.deb .revision{color:#a9f0d3}.report{padding:25px}.reportgrid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.reportblock{border-bottom:1px solid var(--line);padding-bottom:14px}.reportblock h3{font:10px 'DM Mono',monospace;letter-spacing:.13em;color:var(--cyan);margin:0}.reportblock p{margin-top:8px}.reportblock ul{padding-left:18px;margin:9px 0;color:#aab8ca;font-size:12px;line-height:1.9}.risklist{list-style:none;padding:0!important}.risklist li{display:flex;gap:10px;align-items:flex-start;margin:7px 0}.tag{flex:none;font:9px 'DM Mono',monospace;border-radius:20px;padding:3px 7px;background:#71819822;color:#aab8ca}.tag.High{background:#ff777e22;color:#ff9298}.tag.Medium{background:#ffd16d22;color:#ffd16d}.tag.Low{background:#69e6a622;color:#69e6a6}
+.foot{display:flex;justify-content:space-between;gap:20px;border-top:1px solid var(--line);margin-top:65px;padding:22px 0;color:#718198;font-size:10px}.foot strong{color:#dce7f5;letter-spacing:.16em}#status{min-height:24px;margin-top:12px;color:#a8f5d2;font-size:12px}#status.err{color:#ff9298}.spinner{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:7px}
+@media(max-width:850px){.hero{grid-template-columns:1fr;padding-top:55px}.hero-art{display:grid;min-height:270px}.globe{width:min(260px,68vw)}.floatlabel{font-size:8px}.overview{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(3,1fr)}.agents{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){main{padding:0 17px 50px}nav{height:68px}.navright .statusword{display:none}.hero{padding:45px 0 30px}h1{font-size:45px}.lede{font-size:14px}.searchbox{flex-direction:column}.searchbox button{width:100%}.sectionhead{align-items:start;flex-direction:column;margin-top:34px}.metrics{grid-template-columns:repeat(2,1fr)}.agents{grid-template-columns:1fr}.deb{grid-template-columns:1fr;gap:5px}.reportgrid{grid-template-columns:1fr}.sectionhead>p{text-align:left}.reportgrid{grid-template-columns:1fr}.aqi-card,.weather-card,.report{padding:20px}.foot{flex-direction:column}}
+</style></head>
+<body><main>
+<nav><div class="brand"><div class="brandmark"><img src="/logo.svg" alt="AETHER logo"></div>AETHER</div><div class="navright"><span class="live"><i class="dot"></i><span class="statusword">Intelligence system online</span></span><span>Agent Wars / 2026</span></div></nav>
+<section class="hero"><div><div class="eyebrow">AIR QUALITY INTELLIGENCE</div><h1>Know the air.<br><span>Protect your health.</span></h1><p class="lede">Check live air quality, weather, and health guidance for your city or current location.</p>
+<form class="searchbox" id="f"><input id="city" name="city" placeholder="Enter a city" maxlength="80" required aria-label="City"><button id="go" type="submit">CHECK AIR&nbsp; ↗</button><button id="locate" type="button">MY LOCATION&nbsp; ◎</button></form>
+<div class="hints"><span>QUICK CHECK</span><span class="hint" data-city="Chennai">Chennai</span><span class="hint" data-city="Delhi">Delhi</span><span class="hint" data-city="Mumbai">Mumbai</span><span class="hint" data-city="Bengaluru">Bengaluru</span></div><div id="status" role="status" aria-live="polite"></div></div>
+<div class="hero-art"><div class="globe" id="globe"><div class="globe-map" id="globeMap"></div><div class="globe-marker" id="globeMarker"><span class="globe-label" id="globeLabel">World</span></div></div><div class="floatlabel fl1">LIVE ATMOSPHERE</div><div class="floatlabel fl2">LOCATION LOCK</div><div class="floatlabel fl3">AQI // LIVE</div></div></section>
+<div id="out" hidden></div>
+<footer class="foot"><div><strong>AETHER</strong><br>Collective intelligence for a breathable future.</div><div>DATA: OPEN-METEO / CAMS MODEL<br>Not a ground-station reading. Verify with CPCB / TNPCB.</div></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const COL={"Good":"#69e6a6","Moderate":"#ffd16d","Unhealthy for Sensitive Groups":"#f2a45e","Unhealthy":"#ff777e","Very Unhealthy":"#b48cff","Hazardous":"#ff526d"};
+const AG={researcher:["Air Quality Researcher","POLLUTANT INTELLIGENCE","⌁","#62e7df"],health:["Health Expert","HUMAN IMPACT","✚","#ff8c9b"],scientist:["Environmental Scientist","ROOT-CAUSE ANALYSIS","◈","#69e6a6"],weather:["Weather Analyst","ATMOSPHERIC FORECAST","☼","#ffd16d"],critic:["Critical Debater","EVIDENCE CHALLENGE","⚡","#b48cff"],chief:["Chief Decision Maker","FINAL AUTHORITY","◎","#78a9ff"]};
+const PN={pm2_5:"PM2.5",pm10:"PM10",nitrogen_dioxide:"NO₂",sulphur_dioxide:"SO₂",ozone:"O₃",carbon_monoxide:"CO"};
+const list=a=>"<ul>"+(a||[]).map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>";
+let globeCenterLongitude=0;
+function moveGlobe(r){
+ const [lat,lon] = r.data.coordinates || [0,0];
+ const globeMap=$("#globeMap"),marker=$("#globeMarker"),label=$("#globeLabel"),globe=$("#globe");
+ if(!globeMap||!marker||!label||!globe)return;
+ // Bring the searched longitude to the front using the real equirectangular Earth texture.
+ // Unwrap the angle so the globe always takes the shortest rotation path.
+ const delta=((lon-globeCenterLongitude+540)%360)-180;
+ globeCenterLongitude+=delta;
+ const position=50+(globeCenterLongitude/180)*100;
+ globeMap.style.backgroundPosition=`${position}% 50%`;
+ marker.style.left="50%";
+ marker.style.top=Math.max(12,Math.min(88,50-(lat/1.8)))+"%";
+ const color=COL[r.category]||"#62e7df";
+ marker.style.setProperty("--marker-color",color);
+ globe.style.borderColor=color+"99";
+ globe.style.boxShadow=`inset -38px -20px 65px rgba(0,0,0,.82),inset 8px 5px 28px rgba(178,239,255,.12),0 0 0 10px rgba(98,231,223,.025),0 0 78px ${color}44`;
+ const place=(r.data.location||"Selected location").replace(/Current location \([^)]*\)/,"My location");
+ label.textContent=place.length>26?place.slice(0,26)+"…":place;
+}
+function render(r){
+ const d=r.data,f=r.report.final,aqi=d.current.us_aqi,col=COL[r.category]||"#aab8ca",pos=Math.min(100,Math.max(0,(aqi??0)/300*100)),w=d.weather_now;
+ const metrics=Object.entries(PN).map(([k,n])=>`<div class="panel metric"><div class="name">${n}</div><strong>${esc(d.current[k]??"—")}</strong><small>µg/m³ · modelled</small></div>`).join("");
+ const agents=Object.entries(AG).map(([k,v])=>`<article class="panel agent" style="--agent:${v[3]}"><div class="agenthead"><div><div class="agentname">${v[0]}</div><div class="role">${v[1]}</div></div><div class="agenticon">${v[2]}</div></div><p>${esc(r.report.agent_reports[k])}</p></article>`).join("");
+ const debates=(r.report.debate||[]).map(x=>`<article class="panel deb"><div class="debwho">${esc(x.speaker)}</div><div><b>Challenge</b><p>${esc(x.challenge)}</p><b>Revised position</b><p class="revision">${esc(x.revision)}</p></div></article>`).join("");
+ const precautions=(f.precautions||[]).map(p=>`<li><span class="tag ${["High","Medium","Low"].includes(p.urgency)?p.urgency:"Low"}">${esc(p.urgency)}</span><span>${esc(p.action)}</span></li>`).join("");
+ $("#out").innerHTML=`
+ <div class="sectionhead"><div><div class="kicker">01 / CITY INTELLIGENCE</div><h2>Environmental snapshot</h2></div><p>${esc(d.location)} · ${esc(d.observation_time_local)} local time</p></div>
+ <section class="overview"><article class="panel aqi-card"><div class="aqi-top"><span class="kicker">CURRENT AIR QUALITY INDEX</span><span class="pill">US AQI SCALE</span></div><div class="aqi-value" style="color:${col}">${esc(aqi??"N/A")}</div><div class="aqi-category">${esc(r.category)}</div><div class="aqi-sub">Air quality classification · Modelled estimate</div><div class="scale"><div class="pin" style="left:calc(${pos}% - 2px)"></div></div><div class="ticks"><span>0 GOOD</span><span>50</span><span>100</span><span>150</span><span>200</span><span>300+</span></div><div class="locationline">⌖ &nbsp;${esc(d.location)} &nbsp;·&nbsp; ${esc(d.timezone)}<br><span style="color:#718198">Source: ${esc(d.source)}</span></div></article>
+ <article class="panel weather-card"><div><div class="kicker">LOCAL ATMOSPHERE</div><div class="weather-big">${esc(w.temp_c)}°<span style="font-size:20px;color:#8fa1b8">C</span></div><div style="color:#a9b7ca;font-size:12px">Current weather conditions</div></div><div class="weather-grid"><div class="weather-stat"><span>HUMIDITY</span><b>${esc(w.humidity_pct)}%</b></div><div class="weather-stat"><span>WIND SPEED</span><b>${esc(w.wind_kmh)} km/h</b></div><div class="weather-stat"><span>PRECIPITATION</span><b>${esc(w.rain_mm)} mm</b></div><div class="weather-stat"><span>24H RAIN CHANCE</span><b>${esc(d.weather_24h.max_rain_chance_pct??"—")}%</b></div></div></article></section>
+ <div class="sectionhead"><div><div class="kicker">02 / PARTICULATE BREAKDOWN</div><h2>What's in the air</h2></div><p>Current pollutant concentrations · µg/m³</p></div><section class="metrics">${metrics}</section>
+ <div class="sectionhead"><div><div class="kicker">03 / THE INTELLIGENCE COUNCIL</div><h2>Six minds. One mission.</h2></div><p>${r.mode==="ai-debate"?"AI-POWERED DEBATE":"RULE-BASED FALLBACK"}</p></div><section class="agents">${agents}</section>
+ <div class="sectionhead"><div><div class="kicker">04 / ADVERSARIAL REASONING</div><h2>Inside the debate</h2></div><p>Claims challenged · Evidence reviewed</p></div><section class="debates">${debates||'<article class="panel deb">No debate entries were returned.</article>'}</section>
+ <div class="sectionhead"><div><div class="kicker">05 / COMMAND DECISION</div><h2>The final intelligence report</h2></div><p>Consolidated recommendation</p></div>
+ <section class="panel report"><div class="reportgrid">
+ <div class="reportblock"><h3>EXECUTIVE SUMMARY</h3><p>${esc(f.summary)}</p></div><div class="reportblock"><h3>HEALTH RISK ASSESSMENT</h3><p>${esc(f.health_risk)}</p></div>
+ <div class="reportblock"><h3>DOMINANT CONTRIBUTORS</h3>${list(f.contributors)}</div><div class="reportblock"><h3>WEATHER & DISPERSION</h3><p>${esc(f.weather_impact)}</p></div>
+ <div class="reportblock"><h3>24-HOUR OUTLOOK</h3><p>${esc(f.outlook)}</p></div><div class="reportblock"><h3>PRIORITY ACTIONS</h3><ul class="risklist">${precautions}</ul></div>
+ <div class="reportblock"><h3>LONG-TERM INTERVENTIONS</h3>${list(f.improvements)}</div>
+ </div><p style="border-top:1px solid var(--line);padding-top:14px;margin:10px 0 0;color:#718198;font-size:10px">ANALYSIS MODE: ${r.mode==="ai-debate"?"AI AGENT DEBATE":"RULE-BASED SUMMARY"} · SOURCE: ${esc(d.source)}</p></section>
+ <p style="color:#718198;font-size:11px;margin:16px 2px 0">Important: Air quality values are modelled estimates from Open-Meteo / CAMS, not street-level sensor readings. Confirm with CPCB or TNPCB before making high-stakes health decisions.</p>`;
+ $("#out").hidden=false;
+ moveGlobe(r);
+}
+$("#f").addEventListener("submit",async e=>{
+ e.preventDefault();const s=$("#status"),b=$("#go"),city=$("#city").value.trim();if(!city)return;
+ b.disabled=true;b.innerHTML='<span class="spinner"></span>CHECKING';s.className="";s.innerHTML='<span class="spinner"></span>Getting live air and weather data…';$("#out").hidden=true;
+ try{const res=await fetch("/api/report?city="+encodeURIComponent(city));const j=await res.json();if(!res.ok)throw new Error(j.detail||"Something went wrong");render(j);s.textContent="Check complete.";$("#out").scrollIntoView({behavior:"smooth",block:"start"});}
+ catch(err){s.className="err";s.textContent=err.message+" Check the city name or try again in a minute.";}
+ finally{b.disabled=false;b.textContent="CHECK AIR  ↗";}
+});
+
+$("#locate").addEventListener("click",()=>{
+ const s=$("#status"),b=$("#locate");
+ if(!navigator.geolocation){s.className="err";s.textContent="Location is not supported by this browser.";return;}
+ b.disabled=true;b.textContent="LOCATING…";s.className="";s.textContent="Allow location access to check nearby air quality.";
+ navigator.geolocation.getCurrentPosition(async pos=>{
+  b.innerHTML='<span class="spinner"></span>CHECKING';s.textContent="Getting live data for your location…";
+  try{const res=await fetch(`/api/location?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`);const j=await res.json();if(!res.ok)throw new Error(j.detail||"Unable to get location data");render(j);s.textContent="Current location checked.";$("#out").scrollIntoView({behavior:"smooth",block:"start"});}
+  catch(err){s.className="err";s.textContent=err.message;}
+  finally{b.disabled=false;b.textContent="MY LOCATION  ◎";}
+ },err=>{b.disabled=false;b.textContent="MY LOCATION  ◎";s.className="err";s.textContent=err.code===1?"Location access was denied.":"Could not detect your location. Try again.";},{enableHighAccuracy:true,timeout:12000,maximumAge:300000});
+});
+</script></body></html>
